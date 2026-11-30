@@ -1,0 +1,132 @@
+================================================================================
+ANAND NAGAR SMART CITY PORTAL - FACELOCK BIOMETRIC AUTHENTICATION SYSTEM
+PACKAGES, APIS, AND SYSTEM ARCHITECTURE REFERENCE
+================================================================================
+Date: 27-Nov-2026
+Environment: Local Development & Enterprise Staging
+Platforms: Angular 21 (Frontend) + .NET 9 Web API (Backend) + SQL Server 2017/2019 (Database)
+
+--------------------------------------------------------------------------------
+1. PACKAGES & LIBRARIES USED
+--------------------------------------------------------------------------------
+
+A. FRONTEND (Angular 21 / Node.js)
+   1. @vladmandic/face-api (v1.7.15)
+      - Purpose: High-performance browser-based deep neural network for face detection, 68-point facial landmark alignment, and 128-dimensional FaceNet biometric vector extraction.
+      - Engine: Runs hardware-accelerated via WebGL and WebAssembly (WASM).
+      - Models loaded:
+        * ssdMobilenetv1: SSD MobileNet v1 for live face bounding box detection.
+        * faceLandmark68Net: 68-point anatomical landmark coordinates (eyes, pupils, eyebrows, nose, mouth, jawline).
+        * faceRecognitionNet: 128D deep metric feature descriptor based on ResNet-34.
+      - Asset path: /public/models/ and /public/js/face-api.js
+
+   2. Native Web APIs (Zero external cost / 100% Free & Open Source)
+      - navigator.mediaDevices.getUserMedia(): Accesses user HD webcam stream.
+      - HTML5 Canvas 2D API: Captures camera frames for retina tracking and thumbnail generation.
+      - Web Audio API (AudioContext): Generates dynamic sci-fi laser sweeps, pulses, chirp frequencies, and chimes without external audio files.
+      - Web Speech API (window.speechSynthesis): Delivers real-time voice prompts ("Scanning your face", "Biometric verified", "Access denied").
+
+   3. bootstrap-icons (v1.13.1)
+      - UI icons for biometric badges (bi-shield-check, bi-person-bounding-box, bi-check-circle-fill, bi-key-fill).
+
+B. BACKEND (.NET 9 Web API / C#)
+   1. Microsoft.AspNetCore.Authentication.JwtBearer (v9.0.x)
+      - Purpose: Generates and validates cryptographically signed JWT bearer access tokens and refresh tokens upon successful biometric verification.
+   2. Microsoft.Data.SqlClient (v5.2.x)
+      - Purpose: High-performance ADO.NET database connectivity to Microsoft SQL Server.
+   3. System.IdentityModel.Tokens.Jwt
+      - Purpose: Security token handler for issuing claims (UserId, Role, SiteCode, Permissions).
+
+--------------------------------------------------------------------------------
+2. DATABASE ARCHITECTURE (Microsoft SQL Server: Mahesh_CMS)
+--------------------------------------------------------------------------------
+
+A. Primary Biometric Table:
+   Table Name: tblUserBiometric
+   Columns:
+     - BiometricId          BIGINT IDENTITY(1,1) PRIMARY KEY
+     - UserId               BIGINT NOT NULL (FK -> tblUser.UserId)
+     - BiometricType        NVARCHAR(50) NOT NULL ('FACELOCK_128D')
+     - BiometricData        NVARCHAR(MAX) NOT NULL (128-dimensional float array in JSON format)
+     - SnapshotData         NVARCHAR(MAX) NULL (Base64 JPEG thumbnail of enrolled face)
+     - DeviceIdentifier     NVARCHAR(250) NULL (Browser/Device identifier)
+     - IsActive             BIT NOT NULL DEFAULT 1
+     - DateEnrolled         DATETIME NOT NULL DEFAULT GETDATE()
+     - LastAuthenticatedAt  DATETIME NULL (Updated each time face login succeeds)
+     - EnrolledBy           NVARCHAR(150) NULL
+
+B. Stored Procedures:
+   1. use_Auth_EnrollFaceBiometric
+      - Action: Checks if UserId exists in tblUserBiometric. If yes, updates the existing row in place (maintaining the same BiometricId). If no, inserts a new row.
+   2. use_Auth_GetFaceBiometricByUserName
+      - Action: Fetches active biometric vector and user record by username or email.
+   3. use_Auth_GetAllActiveFaceBiometrics
+      - Action: Returns all active enrolled face profiles.
+   4. use_Auth_DeleteFaceBiometric
+      - Action: Deactivates or removes biometric enrollment for a user.
+   5. use_Auth_UpdateBiometricLastAuthenticated
+      - Action: Updates timestamp in LastAuthenticatedAt column on successful biometric login.
+   6. use_User_GetAll
+      - Action: LEFT JOINs tblUserBiometric to return IsFaceEnrolled (BIT) and FaceEnrolledAt for every CMS user. Supports filtering by status='FaceEnrolled'.
+
+--------------------------------------------------------------------------------
+3. REST APIS EXPOSED & CALLED
+--------------------------------------------------------------------------------
+
+A. Face Login API
+   - Endpoint: POST http://localhost:5197/api/auth/face-login
+   - Request Body:
+     {
+       "userName": "admin",
+       "liveFaceVector": [-0.0821, 0.1245, 0.0456, ... 128 float values],
+       "site": "anand-nagar"
+     }
+   - Logic:
+     1. Retrieves enrolled 128D vector from tblUserBiometric in SQL Server.
+     2. Calculates Euclidean Distance: D = sqrt(sum((V_enrolled[i] - V_live[i])^2))
+     3. If D <= 0.48: Match confirmed! Generates JWT token, loads authorized modules, and returns HTTP 200.
+     4. If D > 0.48: Rejects with HTTP 401 Unauthorized ("Face does not match the enrolled profile for this account").
+
+B. Face Enrollment API
+   - Endpoint: POST http://localhost:5197/api/auth/enroll-face
+   - Request Body:
+     {
+       "userName": "admin",
+       "biometricData": [-0.0821, 0.1245, 0.0456, ... 128 float values],
+       "snapshot": "data:image/jpeg;base64,...",
+       "deviceInfo": "Windows Chrome"
+     }
+   - Response: HTTP 200 with enrolled BiometricId.
+
+C. Biometric Status API
+   - Endpoint: GET http://localhost:5197/api/auth/biometric-status?userName={userName}
+   - Response:
+     {
+       "success": true,
+       "data": {
+         "isEnrolled": true,
+         "biometricType": "FACELOCK_128D",
+         "dateEnrolled": "2026-11-27T17:06:30Z",
+         "userName": "admin"
+       }
+     }
+
+D. Remove Face Biometric API
+   - Endpoint: DELETE http://localhost:5197/api/auth/enroll-face?userName={userName}
+   - Action: Removes user's biometric record from tblUserBiometric.
+
+E. Users List with FaceLock Status
+   - Endpoint: GET http://localhost:5197/api/users?status=FaceEnrolled
+   - Response: Returns all users with isFaceEnrolled: true/false and faceEnrolledAt timestamp.
+
+--------------------------------------------------------------------------------
+4. MATHEMATICAL VERIFICATION & VECTOR METRIC
+--------------------------------------------------------------------------------
+- Embedding Dimensions: 128 float32 numbers generated by ResNet-34 neural network.
+- Distance Metric: L2 Euclidean Distance
+- Tuning Threshold:
+  * Same Person: D is typically between 0.15 and 0.42.
+  * System Cut-off Threshold: D <= 0.48
+  * Different Person: D is typically between 0.68 and 1.25.
+  * Different faces are strictly rejected by the backend database.
+================================================================================

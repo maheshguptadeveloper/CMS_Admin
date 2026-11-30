@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.2" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CMS_Admin.BAL\CMS_Admin.BAL.csproj" />
+    <ProjectReference Include="..\CMS_Admin.DAL\CMS_Admin.DAL.csproj" />
+    <ProjectReference Include="..\CMS_Admin.Models\CMS_Admin.Models.csproj" />
+    <ProjectReference Include="..\CMS_Admin.MultiTenancy\CMS_Admin.MultiTenancy.csproj" />
+  </ItemGroup>
+
+</Project>
+

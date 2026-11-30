@@ -1,0 +1,6 @@
+@CMS_Admin_HostAddress = http://localhost:5197
+
+GET {{CMS_Admin_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
