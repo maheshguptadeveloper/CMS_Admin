@@ -31,7 +31,7 @@ namespace CMS_Admin.Controllers
                 return Ok(new ApiResponse<DashboardSummaryDto>
                 {
                     Success = true,
-                    Message = "Dashboard summary retrieved successfully.",
+                    Message = "Dashboard summary retrieved successfully.",// Adding changes for commit
                     Data = summary,
                     StatusCode = 200
                 });
