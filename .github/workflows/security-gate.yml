@@ -147,20 +147,18 @@ jobs:
             "<tr><td colspan='5'>No security issues found.</td></tr>"
           }
 
-          @"
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Security Gate Report - $status</title>
-<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;} table{border-collapse:collapse;width:100%;} th,td{border:1px solid #ddd;padding:8px;text-align:left;} th{background:#f4f4f4;} .PASSED{color:green;} .BLOCKED{color:red;}</style>
-</head>
-<body>
-<h1>Security Gate Report: <span class="$status">$status</span></h1>
-<p><b>Branch:</b> ${{ github.head_ref }} &rarr; ${{ github.base_ref }} | <b>Files Scanned:</b> $($changedFiles.Count) | <b>Blocking Findings:</b> $($blockingFindings.Count)</p>
-<table><thead><tr><th>Severity</th><th>Category</th><th>File</th><th>Line</th><th>Details</th></tr></thead><tbody>
-$rowsHtml
-</tbody></table>
-</body></html>
-"@ | Out-File -FilePath "security-scan-report.html" -Encoding utf8
+          $htmlLines = @(
+            "<!DOCTYPE html>"
+            "<html><head><meta charset='utf-8'><title>Security Gate Report - $status</title>"
+            "<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #ddd;padding:8px;text-align:left;}th{background:#f4f4f4;}.PASSED{color:green;}.BLOCKED{color:red;}</style>"
+            "</head><body>"
+            "<h1>Security Gate Report: <span class='$status'>$status</span></h1>"
+            "<p><b>Branch:</b> ${{ github.head_ref }} &rarr; ${{ github.base_ref }} | <b>Files Scanned:</b> $($changedFiles.Count) | <b>Blocking Findings:</b> $($blockingFindings.Count)</p>"
+            "<table><thead><tr><th>Severity</th><th>Category</th><th>File</th><th>Line</th><th>Details</th></tr></thead><tbody>"
+            $rowsHtml
+            "</tbody></table></body></html>"
+          )
+          $htmlLines -join "`n" | Out-File -FilePath "security-scan-report.html" -Encoding utf8
 
           if ($status -ne "PASSED") {
             Write-Host "Security scan FAILED."
