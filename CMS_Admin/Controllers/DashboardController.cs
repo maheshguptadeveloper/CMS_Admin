@@ -19,7 +19,7 @@ namespace CMS_Admin.Controllers
             _dashboardService = dashboardService;
             _logger = logger;
         }
-
+        // Adding changes
         [HttpGet]
         [HttpGet("summary")]
         [Authorize]
