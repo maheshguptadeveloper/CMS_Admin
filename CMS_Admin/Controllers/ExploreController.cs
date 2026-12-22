@@ -23,7 +23,7 @@ namespace CMS_Admin.Controllers
         }
 
         [HttpGet]
-        public IActionResult GetAll([FromQuery] string? search, [FromQuery] bool includeInactive = true)
+        public IActionResult GetAll([FromQuery] string? search, [FromQuery] bool includeInactive = true)  // For testing Report download
         {
             try
             {

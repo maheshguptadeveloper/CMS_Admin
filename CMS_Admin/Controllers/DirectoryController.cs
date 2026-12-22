@@ -24,7 +24,7 @@ namespace CMS_Admin.Controllers
         public DirectoryController(IDirectoryService directoryService, IImageStorageService imageStorageService, IFileLoggerService logger)
         {
             _directoryService = directoryService;
-            _imageStorageService = imageStorageService;
+            _imageStorageService = imageStorageService;    // Adding new changes sjdhshdgfshdghk
             _logger = logger;
         }
 
@@ -75,7 +75,7 @@ namespace CMS_Admin.Controllers
                 {
                     Success = true,
                     Message = "Image uploaded successfully.",
-                    Data = new { imageUrl = relativeUrl },
+                    Data = new { imageUrl = relativeUrl }, // Adding changes
                     StatusCode = 200
                 });
             }

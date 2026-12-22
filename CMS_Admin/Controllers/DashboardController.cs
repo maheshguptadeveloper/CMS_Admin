@@ -14,16 +14,16 @@ namespace CMS_Admin.Controllers
         private readonly IDashboardService _dashboardService;
         private readonly IFileLoggerService _logger;
 
-        public DashboardController(IDashboardService dashboardService, IFileLoggerService logger)
+        public DashboardController(IDashboardService dashboardService, IFileLoggerService logger)   // Hi I am mahesh Gupta
         {
             _dashboardService = dashboardService;
             _logger = logger;
         }
-
+        // Adding changes
         [HttpGet]
         [HttpGet("summary")]
         [Authorize]
-        public IActionResult GetSummary()
+        public IActionResult GetSummary()// this method  for Get Summary
         {
             try
             {
@@ -31,7 +31,7 @@ namespace CMS_Admin.Controllers
                 return Ok(new ApiResponse<DashboardSummaryDto>
                 {
                     Success = true,
-                    Message = "Dashboard summary retrieved successfully.",
+                    Message = "Dashboard summary retrieved successfully.",// Adding changes for commit
                     Data = summary,
                     StatusCode = 200
                 });

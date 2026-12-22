@@ -359,6 +359,13 @@ namespace CMS_Admin.BAL.Services
                     return new AuthResponse { Success = false, Message = "Live biometric scan data was not received. Please position your face in the camera." };
                 }
 
+                if (!request.LivenessVerified || request.BlinkCount < 2)
+                {
+                    _logger.LogWarning($"FaceLock rejected: Anti-spoof blink liveness not verified (LivenessVerified={request.LivenessVerified}, BlinkCount={request.BlinkCount}) from IP '{ipAddress}'", nameof(AuthService));
+                    _authDal.LogBiometricAttempt(null, request.UserName ?? "unknown", "FACELOCK_LOGIN", false, null, 0.55, false, "LIVENESS_FAILED_NO_BLINK", ipAddress, request.DeviceIdentifier ?? userAgent);
+                    return new AuthResponse { Success = false, Message = "Anti-spoof verification failed: You must blink your eyes twice naturally. Static photos and screen replays are blocked." };
+                }
+
                 UserBiometricRecord? matchedBiometric = null;
                 double bestDistance = double.MaxValue;
 

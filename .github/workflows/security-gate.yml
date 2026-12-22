@@ -1,0 +1,191 @@
+name: Security Gate
+
+on:
+  pull_request:
+    branches:
+      - Local
+      - SubMaster
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  security-scan:
+    name: security-scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Run Security Scan & Generate Reports
+        id: scan
+        shell: pwsh
+        run: |
+          $baseRef = "origin/${{ github.base_ref }}"
+          $changedFiles = @(git diff --name-only "$baseRef...HEAD")
+
+          $secretPatterns = @(
+            @{ Name = "Private Key"; Severity = "Critical"; Regex = "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
+            @{ Name = "GitHub Token"; Severity = "Critical"; Regex = "ghp_[A-Za-z0-9]{36}" },
+            @{ Name = "Google API Key"; Severity = "High"; Regex = "AIza[0-9A-Za-z\-_]{35}" },
+            @{ Name = "OpenAI/Secret Key"; Severity = "High"; Regex = "sk-[A-Za-z0-9]{20,}" },
+            @{ Name = "Hardcoded DB Password"; Severity = "High"; Regex = "(?i)(Password|Pwd)\s*=\s*[^;""'\r\n]{4,}" }
+          )
+
+          $codePatterns = @(
+            @{ Name = "SQL Injection Risk"; Severity = "High"; Regex = "(?i)(SqlCommand|FromSqlRaw|ExecuteSqlRaw|ExecuteSqlCommand)\s*\(\s*(\$`"|""[^""]*""\s*\+)" },
+            @{ Name = "TLS Validation Bypass"; Severity = "High"; Regex = "(?i)ServerCertificateCustomValidationCallback\s*=.*=>\s*true" },
+            @{ Name = "Weak Hash (MD5/SHA1)"; Severity = "Medium"; Regex = "(?i)\b(MD5|SHA1)\.Create\s*\(" }
+          )
+
+          $findings = @()
+          foreach ($file in $changedFiles) {
+            if (-not (Test-Path $file -PathType Leaf)) { continue }
+            $ext = [System.IO.Path]::GetExtension($file).ToLowerInvariant()
+            if ($ext -in @('.dll','.exe','.png','.jpg','.pdf','.zip')) { continue }
+
+            $lines = Get-Content $file
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              foreach ($rule in $secretPatterns) {
+                if ($lines[$i] -match $rule.Regex) {
+                  $findings += [PSCustomObject]@{ File = $file; Line = ($i + 1); Category = "Secret"; Severity = $rule.Severity; Details = $rule.Name }
+                  Write-Host "::error file=$file,line=$($i+1)::$($rule.Name) detected."
+                }
+              }
+              if ($ext -in @('.cs','.vb','.ts','.js')) {
+                foreach ($rule in $codePatterns) {
+                  if ($lines[$i] -match $rule.Regex) {
+                    $findings += [PSCustomObject]@{ File = $file; Line = ($i + 1); Category = "Code Security"; Severity = $rule.Severity; Details = $rule.Name }
+                    Write-Host "::error file=$file,line=$($i+1)::$($rule.Name) detected."
+                  }
+                }
+              }
+            }
+          }
+
+          # Restore & Build
+          dotnet restore | Out-Null
+          $buildExit = 0
+          dotnet build --no-restore --configuration Release | Out-Null
+          if ($LASTEXITCODE -ne 0) { $buildExit = $LASTEXITCODE }
+
+          # NuGet Vulnerable Packages
+          $pkgOut = dotnet list package --vulnerable --include-transitive | Out-String
+          $pkgVulns = @()
+          foreach ($line in ($pkgOut -split "`r?`n")) {
+            if ($line -match '>\s+([^\s]+)\s+([^\s]+)\s+(Critical|High|Moderate|Low)\s+(https?://\S+)') {
+              $pkgVulns += [PSCustomObject]@{
+                File = "NuGet Packages"
+                Line = 0
+                Category = "Vulnerable Package"
+                Severity = $Matches[3]
+                Details = "$($Matches[1]) ($($Matches[2])) - $($Matches[4])"
+              }
+            }
+          }
+
+          $allReportFindings = @($findings) + @($pkgVulns)
+          $blockingFindings = @($findings) + @($pkgVulns | Where-Object { $_.Severity -in @('Critical','High') })
+          $status = if ($blockingFindings.Count -eq 0 -and $buildExit -eq 0) { "PASSED" } else { "BLOCKED" }
+          $artifactUrl = "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts"
+
+          # 1. Markdown Report (also posted to PR)
+          $sb = [System.Text.StringBuilder]::new()
+          [void]$sb.AppendLine("## Security Gate Report: **$status**")
+          [void]$sb.AppendLine("")
+          [void]$sb.AppendLine("- **Source Branch**: ``${{ github.head_ref }}`` -> **Target Branch**: ``${{ github.base_ref }}``")
+          [void]$sb.AppendLine("- **Files Scanned**: $($changedFiles.Count)")
+          [void]$sb.AppendLine("- **Build Status**: $(if ($buildExit -eq 0) { 'Passed' } else { 'Failed' })")
+          [void]$sb.AppendLine("- **Blocking Findings**: $($blockingFindings.Count)")
+          [void]$sb.AppendLine("- **Download Report (MD / HTML / JSON)**: [Download security-scan-report]($artifactUrl)")
+          [void]$sb.AppendLine("")
+
+          if ($allReportFindings.Count -gt 0) {
+            [void]$sb.AppendLine("| Severity | Category | File | Line | Details |")
+            [void]$sb.AppendLine("|---|---|---|---|---|")
+            foreach ($f in $allReportFindings) {
+              [void]$sb.AppendLine("| $($f.Severity) | $($f.Category) | ``$($f.File)`` | $($f.Line) | $($f.Details) |")
+            }
+          } else {
+            [void]$sb.AppendLine("No secrets, SQL injection risks, TLS bypasses, or NuGet vulnerabilities found.")
+          }
+
+          $reportMd = $sb.ToString()
+          $reportMd | Out-File -FilePath "security-scan-report.md" -Encoding utf8
+          $reportMd | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          # 2. JSON Report
+          [PSCustomObject]@{
+            status = $status
+            sourceBranch = "${{ github.head_ref }}"
+            targetBranch = "${{ github.base_ref }}"
+            filesScanned = $changedFiles.Count
+            buildPassed = ($buildExit -eq 0)
+            blockingCount = $blockingFindings.Count
+            findings = $allReportFindings
+            scannedFiles = $changedFiles
+          } | ConvertTo-Json -Depth 5 | Out-File -FilePath "security-scan-report.json" -Encoding utf8
+
+          # 3. HTML Report
+          $rowsHtml = if ($allReportFindings.Count -gt 0) {
+            ($allReportFindings | ForEach-Object {
+              "<tr><td>$($_.Severity)</td><td>$($_.Category)</td><td><code>$($_.File)</code></td><td>$($_.Line)</td><td>$($_.Details)</td></tr>"
+            }) -join "`n"
+          } else {
+            "<tr><td colspan='5'>No security issues found.</td></tr>"
+          }
+
+          $htmlLines = @(
+            "<!DOCTYPE html>"
+            "<html><head><meta charset='utf-8'><title>Security Gate Report - $status</title>"
+            "<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #ddd;padding:8px;text-align:left;}th{background:#f4f4f4;}.PASSED{color:green;}.BLOCKED{color:red;}</style>"
+            "</head><body>"
+            "<h1>Security Gate Report: <span class='$status'>$status</span></h1>"
+            "<p><b>Branch:</b> ${{ github.head_ref }} &rarr; ${{ github.base_ref }} | <b>Files Scanned:</b> $($changedFiles.Count) | <b>Blocking Findings:</b> $($blockingFindings.Count)</p>"
+            "<table><thead><tr><th>Severity</th><th>Category</th><th>File</th><th>Line</th><th>Details</th></tr></thead><tbody>"
+            $rowsHtml
+            "</tbody></table></body></html>"
+          )
+          $htmlLines -join "`n" | Out-File -FilePath "security-scan-report.html" -Encoding utf8
+
+          if ($status -ne "PASSED") {
+            Write-Host "Security scan FAILED."
+            exit 1
+          }
+
+      - name: Upload Security Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-scan-report
+          path: |
+            security-scan-report.md
+            security-scan-report.html
+            security-scan-report.json
+
+      - name: Post Report Comment on PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('security-scan-report.md')) return;
+            const body = fs.readFileSync('security-scan-report.md', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
