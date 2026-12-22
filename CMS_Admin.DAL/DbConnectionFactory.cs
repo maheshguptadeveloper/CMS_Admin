@@ -31,7 +31,7 @@ namespace CMS_Admin.DAL
                 ? tenant.ConnectionString
                 : _defaultConnectionString;
 
-            return new SqlConnection(connStr);
+            return new SqlConnection(connStr);    
         }
     }
 }
