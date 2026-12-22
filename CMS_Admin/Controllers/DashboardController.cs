@@ -23,7 +23,7 @@ namespace CMS_Admin.Controllers
         [HttpGet]
         [HttpGet("summary")]
         [Authorize]
-        public IActionResult GetSummary()
+        public IActionResult GetSummary()// this method  for Get Summary
         {
             try
             {
