@@ -75,7 +75,7 @@ namespace CMS_Admin.Controllers
                 {
                     Success = true,
                     Message = "Image uploaded successfully.",
-                    Data = new { imageUrl = relativeUrl },
+                    Data = new { imageUrl = relativeUrl }, // Adding changes
                     StatusCode = 200
                 });
             }
