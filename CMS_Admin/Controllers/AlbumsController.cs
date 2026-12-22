@@ -43,7 +43,7 @@ namespace CMS_Admin.Controllers
                 _logger.LogError("Exception in AlbumsController.GetAllAlbums", ex, nameof(AlbumsController));
                 return StatusCode(500, new ApiResponse<string> { Success = false, Message = "Failed to load albums.", StatusCode = 500 });
             }
-        }
+        }// Hi I am Mahesh  jhjhbj
 
         [HttpGet("{id:long}")]
         public IActionResult GetAlbumById(long id)
