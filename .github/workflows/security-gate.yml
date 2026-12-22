@@ -1,0 +1,97 @@
+name: Security Gate
+
+on:
+  pull_request:
+    branches:
+      - Local
+      - SubMaster
+      - main
+
+jobs:
+  security-scan:
+    name: security-scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Scan for Hardcoded Secrets & Code Vulnerabilities
+        shell: pwsh
+        run: |
+          $baseRef = "origin/${{ github.base_ref }}"
+          $changedFiles = git diff --name-only "$baseRef...HEAD"
+          if (-not $changedFiles) {
+            Write-Host "No changed files to scan."
+            exit 0
+          }
+
+          $secretPatterns = @(
+            @{ Name = "Private Key"; Regex = "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
+            @{ Name = "GitHub Token"; Regex = "ghp_[A-Za-z0-9]{36}" },
+            @{ Name = "Google API Key"; Regex = "AIza[0-9A-Za-z\-_]{35}" },
+            @{ Name = "OpenAI/Secret Key"; Regex = "sk-[A-Za-z0-9]{20,}" },
+            @{ Name = "Hardcoded DB Password"; Regex = "(?i)(Password|Pwd)\s*=\s*[^;""'\r\n]{4,}" }
+          )
+
+          $codePatterns = @(
+            @{ Name = "SQL Injection Risk"; Regex = "(?i)(SqlCommand|FromSqlRaw|ExecuteSqlRaw|ExecuteSqlCommand)\s*\(\s*(\$`"|""[^""]*""\s*\+)" },
+            @{ Name = "TLS Validation Bypass"; Regex = "(?i)ServerCertificateCustomValidationCallback\s*=.*=>\s*true" },
+            @{ Name = "Weak Hash (MD5/SHA1)"; Regex = "(?i)\b(MD5|SHA1)\.Create\s*\(" }
+          )
+
+          $issues = 0
+          foreach ($file in $changedFiles) {
+            if (-not (Test-Path $file -PathType Leaf)) { continue }
+            $ext = [System.IO.Path]::GetExtension($file).ToLowerInvariant()
+            if ($ext -in @('.dll','.exe','.png','.jpg','.pdf','.zip')) { continue }
+
+            $lines = Get-Content $file
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              foreach ($rule in $secretPatterns) {
+                if ($lines[$i] -match $rule.Regex) {
+                  Write-Host "::error file=$file,line=$($i+1)::$($rule.Name) detected."
+                  $issues++
+                }
+              }
+              if ($ext -in @('.cs','.vb','.ts','.js')) {
+                foreach ($rule in $codePatterns) {
+                  if ($lines[$i] -match $rule.Regex) {
+                    Write-Host "::error file=$file,line=$($i+1)::$($rule.Name) detected."
+                    $issues++
+                  }
+                }
+              }
+            }
+          }
+
+          if ($issues -gt 0) {
+            Write-Host "Security scan FAILED with $issues issue(s)."
+            exit 1
+          }
+          Write-Host "Secret & code security scan PASSED."
+
+      - name: Restore & Build
+        run: |
+          dotnet restore
+          dotnet build --no-restore --configuration Release
+
+      - name: Check Vulnerable NuGet Packages
+        shell: pwsh
+        run: |
+          $output = dotnet list package --vulnerable --include-transitive | Out-String
+          Write-Host $output
+          if ($output -match "(?i)\b(Critical|High)\b") {
+            Write-Host "::error::Critical or High severity vulnerable NuGet packages detected."
+            exit 1
+          }
+          Write-Host "NuGet vulnerability scan PASSED."
