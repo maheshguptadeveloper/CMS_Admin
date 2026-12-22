@@ -29,7 +29,7 @@ jobs:
             8.0.x
             9.0.x
 
-      - name: Run Security Scan & Generate Report
+      - name: Run Security Scan & Generate Reports
         id: scan
         shell: pwsh
         run: |
@@ -78,7 +78,7 @@ jobs:
           # Restore & Build
           dotnet restore | Out-Null
           $buildExit = 0
-          $buildOut = dotnet build --no-restore --configuration Release 2>&1 | Out-String
+          dotnet build --no-restore --configuration Release | Out-Null
           if ($LASTEXITCODE -ne 0) { $buildExit = $LASTEXITCODE }
 
           # NuGet Vulnerable Packages
@@ -96,31 +96,71 @@ jobs:
             }
           }
 
-          $allFindings = @($findings) + @($pkgVulns | Where-Object { $_.Severity -in @('Critical','High') })
-          $status = if ($allFindings.Count -eq 0 -and $buildExit -eq 0) { "PASSED" } else { "BLOCKED" }
+          $allReportFindings = @($findings) + @($pkgVulns)
+          $blockingFindings = @($findings) + @($pkgVulns | Where-Object { $_.Severity -in @('Critical','High') })
+          $status = if ($blockingFindings.Count -eq 0 -and $buildExit -eq 0) { "PASSED" } else { "BLOCKED" }
+          $artifactUrl = "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts"
 
+          # 1. Markdown Report (also posted to PR)
           $sb = [System.Text.StringBuilder]::new()
           [void]$sb.AppendLine("## Security Gate Report: **$status**")
           [void]$sb.AppendLine("")
           [void]$sb.AppendLine("- **Source Branch**: ``${{ github.head_ref }}`` -> **Target Branch**: ``${{ github.base_ref }}``")
           [void]$sb.AppendLine("- **Files Scanned**: $($changedFiles.Count)")
           [void]$sb.AppendLine("- **Build Status**: $(if ($buildExit -eq 0) { 'Passed' } else { 'Failed' })")
-          [void]$sb.AppendLine("- **Blocking Findings**: $($allFindings.Count)")
+          [void]$sb.AppendLine("- **Blocking Findings**: $($blockingFindings.Count)")
+          [void]$sb.AppendLine("- **Download Report (MD / HTML / JSON)**: [Download security-scan-report]($artifactUrl)")
           [void]$sb.AppendLine("")
 
-          if ($allFindings.Count -gt 0 -or $pkgVulns.Count -gt 0) {
+          if ($allReportFindings.Count -gt 0) {
             [void]$sb.AppendLine("| Severity | Category | File | Line | Details |")
             [void]$sb.AppendLine("|---|---|---|---|---|")
-            foreach ($f in (@($findings) + @($pkgVulns))) {
+            foreach ($f in $allReportFindings) {
               [void]$sb.AppendLine("| $($f.Severity) | $($f.Category) | ``$($f.File)`` | $($f.Line) | $($f.Details) |")
             }
           } else {
-            [void]$sb.AppendLine("No secrets, SQL injection risks, TLS bypasses, or Critical/High NuGet vulnerabilities found in changed files.")
+            [void]$sb.AppendLine("No secrets, SQL injection risks, TLS bypasses, or NuGet vulnerabilities found.")
           }
 
-          $report = $sb.ToString()
-          $report | Out-File -FilePath "security-scan-report.md" -Encoding utf8
-          $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $reportMd = $sb.ToString()
+          $reportMd | Out-File -FilePath "security-scan-report.md" -Encoding utf8
+          $reportMd | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          # 2. JSON Report
+          [PSCustomObject]@{
+            status = $status
+            sourceBranch = "${{ github.head_ref }}"
+            targetBranch = "${{ github.base_ref }}"
+            filesScanned = $changedFiles.Count
+            buildPassed = ($buildExit -eq 0)
+            blockingCount = $blockingFindings.Count
+            findings = $allReportFindings
+            scannedFiles = $changedFiles
+          } | ConvertTo-Json -Depth 5 | Out-File -FilePath "security-scan-report.json" -Encoding utf8
+
+          # 3. HTML Report
+          $rowsHtml = if ($allReportFindings.Count -gt 0) {
+            ($allReportFindings | ForEach-Object {
+              "<tr><td>$($_.Severity)</td><td>$($_.Category)</td><td><code>$($_.File)</code></td><td>$($_.Line)</td><td>$($_.Details)</td></tr>"
+            }) -join "`n"
+          } else {
+            "<tr><td colspan='5'>No security issues found.</td></tr>"
+          }
+
+          @"
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Security Gate Report - $status</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;} table{border-collapse:collapse;width:100%;} th,td{border:1px solid #ddd;padding:8px;text-align:left;} th{background:#f4f4f4;} .PASSED{color:green;} .BLOCKED{color:red;}</style>
+</head>
+<body>
+<h1>Security Gate Report: <span class="$status">$status</span></h1>
+<p><b>Branch:</b> ${{ github.head_ref }} &rarr; ${{ github.base_ref }} | <b>Files Scanned:</b> $($changedFiles.Count) | <b>Blocking Findings:</b> $($blockingFindings.Count)</p>
+<table><thead><tr><th>Severity</th><th>Category</th><th>File</th><th>Line</th><th>Details</th></tr></thead><tbody>
+$rowsHtml
+</tbody></table>
+</body></html>
+"@ | Out-File -FilePath "security-scan-report.html" -Encoding utf8
 
           if ($status -ne "PASSED") {
             Write-Host "Security scan FAILED."
@@ -132,7 +172,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: security-scan-report
-          path: security-scan-report.md
+          path: |
+            security-scan-report.md
+            security-scan-report.html
+            security-scan-report.json
 
       - name: Post Report Comment on PR
         if: always()
