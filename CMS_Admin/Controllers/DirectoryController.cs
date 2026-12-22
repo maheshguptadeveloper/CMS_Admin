@@ -24,7 +24,7 @@ namespace CMS_Admin.Controllers
         public DirectoryController(IDirectoryService directoryService, IImageStorageService imageStorageService, IFileLoggerService logger)
         {
             _directoryService = directoryService;
-            _imageStorageService = imageStorageService;
+            _imageStorageService = imageStorageService;    // Adding new changes
             _logger = logger;
         }
 
