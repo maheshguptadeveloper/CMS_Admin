@@ -3,9 +3,13 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using CMS_Admin.BAL.Helpers;
 using CMS_Admin.BAL.Services;
+using CMS_Admin.BAL.Services.FitGraph;
+using CMS_Admin.BAL.Services.FitGraph.Providers;
+using CMS_Admin.Hubs;
 using CMS_Admin.BAL.Services.RAG;
 using CMS_Admin.DAL;
 using CMS_Admin.DAL.Repositories;
+using CMS_Admin.DAL.Repositories.FitGraph;
 using CMS_Admin.MultiTenancy.Context;
 using CMS_Admin.MultiTenancy.Factories;
 using CMS_Admin.MultiTenancy.Middleware;
@@ -36,6 +40,39 @@ namespace CMS_Admin
             builder.Services.AddScoped<IDbConnectionFactory, DbConnectionFactory>();
             builder.Services.AddScoped<IAuthDal, AuthDal>();
             builder.Services.AddScoped<IAuthService, AuthService>();
+            builder.Services.AddScoped<ICustomerAuthDal, CustomerAuthDal>();
+            builder.Services.AddScoped<ICustomerAuthService, CustomerAuthService>();
+            builder.Services.AddScoped<IFitGraphCatalogueDal, FitGraphCatalogueDal>();
+            builder.Services.AddScoped<IFitGraphCatalogueService, FitGraphCatalogueService>();
+            builder.Services.AddScoped<ICompatibilityDal, CompatibilityDal>();
+            builder.Services.AddScoped<ICompatibilityService, CompatibilityService>();
+            builder.Services.AddScoped<IMyProductsDal, MyProductsDal>();
+            builder.Services.AddHttpClient<IMyProductsService, MyProductsService>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+            builder.Services.AddScoped<IPaymentDal, PaymentDal>();
+            builder.Services.AddScoped<IPaymentService, PaymentService>();
+            builder.Services.AddScoped<IFitGraphAdminDal, FitGraphAdminDal>();
+            builder.Services.AddScoped<IFitGraphAdminService, FitGraphAdminService>();
+            builder.Services.AddScoped<IFitGraphAIDal, FitGraphAIDal>();
+            builder.Services.AddHttpClient<IFitGraphAIService, FitGraphAIService>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+
+            // FitGraph Address Management, 10-Min Express Delivery & Live Order Tracking
+            builder.Services.AddMemoryCache();
+            builder.Services.AddSignalR();
+            builder.Services.AddScoped<IDeliveryDal, DeliveryDal>();
+            builder.Services.AddHttpClient<IAddressParserProvider, OllamaAddressParserProvider>();
+            builder.Services.AddHttpClient<IGeocodingProvider, NominatimGeocodingProvider>();
+            builder.Services.AddHttpClient<IRoutingProvider, OsrmRoutingProvider>();
+            builder.Services.AddHttpClient<IAddressService, AddressService>();
+            builder.Services.AddScoped<IExpressDeliveryService, ExpressDeliveryService>();
+            builder.Services.AddScoped<IDeliveryRealtimeNotifier, DeliveryRealtimeNotifier>();
+            builder.Services.AddScoped<IDeliveryTrackingService, DeliveryTrackingService>();
+            builder.Services.AddSingleton<IDemoTrackingSimulatorService, DemoTrackingSimulatorService>();
             builder.Services.AddScoped<IUserDal, UserDal>();
             builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IRoleDal, RoleDal>();
@@ -210,6 +247,17 @@ namespace CMS_Admin
                 });
             }
 
+            var projectMedia = Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "media");
+            if (!Directory.Exists(projectMedia))
+            {
+                Directory.CreateDirectory(projectMedia);
+            }
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(projectMedia),
+                RequestPath = "/media"
+            });
+
             // Multi-Tenant Context Resolution (Resolves Tenant DB dynamically per request)
             app.UseMiddleware<TenantResolutionMiddleware>();
 
@@ -218,6 +266,7 @@ namespace CMS_Admin
             app.UseAuthorization();
 
             app.MapControllers();
+            app.MapHub<DeliveryTrackingHub>("/hubs/delivery-tracking");
 
             fileLogger.LogInformation("API pipeline configured without Swagger. Ready for requests.", "ApplicationReady");
 

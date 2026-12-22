@@ -61,6 +61,7 @@ namespace CMS_Admin.Models
         public List<float> BiometricData { get; set; } = new List<float>();
         public string? DeviceIdentifier { get; set; }
         public bool LivenessVerified { get; set; } = false;
+        public int BlinkCount { get; set; } = 0;
     }
 
     public class UserBiometricRecord
