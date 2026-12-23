@@ -23,7 +23,7 @@ namespace CMS_Admin.Controllers
         }
 
         [HttpGet]
-        public IActionResult GetAll()  // Adding comment
+        public IActionResult GetAll()  // Adding comment jhgjhghj
         {
             try
             {
