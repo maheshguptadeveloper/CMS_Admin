@@ -18,18 +18,18 @@ namespace CMS_Admin.Controllers
         private readonly IMediaService _mediaService;
         private readonly IFileLoggerService _logger;
 
-        public MediaController(IMediaService mediaService, IFileLoggerService logger) // Adding changes
+        public MediaController(IMediaService mediaService, IFileLoggerService logger) // Adding changes  hjgjyjy
         {
             _mediaService = mediaService;
             _logger = logger;
         }
 
         [HttpGet("categories")]
-        public IActionResult GetCategories()
+        public IActionResult GetCategories() // Adding new changes for testing
         {
             try
             {
-                var list = _mediaService.GetAllCategories(); // Adding Comment
+                var list = _mediaService.GetAllCategories(); // Adding Comment Hii
 
                 return Ok(new ApiResponse<List<MediaCategoryDto>>
                 {
