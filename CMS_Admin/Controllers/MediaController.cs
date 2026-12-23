@@ -18,7 +18,7 @@ namespace CMS_Admin.Controllers
         private readonly IMediaService _mediaService;
         private readonly IFileLoggerService _logger;
 
-        public MediaController(IMediaService mediaService, IFileLoggerService logger) // Adding changes
+        public MediaController(IMediaService mediaService, IFileLoggerService logger) // Adding changes  hjgjyjy
         {
             _mediaService = mediaService;
             _logger = logger;
