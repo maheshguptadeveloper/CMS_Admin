@@ -25,7 +25,7 @@ namespace CMS_Admin.Controllers
         }
 
         [HttpGet("categories")]
-        public IActionResult GetCategories()
+        public IActionResult GetCategories() // Adding new changes for testing
         {
             try
             {
