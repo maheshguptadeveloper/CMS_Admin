@@ -29,7 +29,7 @@ namespace CMS_Admin.Controllers
         {
             try
             {
-                var list = _mediaService.GetAllCategories(); // Adding Comment
+                var list = _mediaService.GetAllCategories(); // Adding Comment Hii
 
                 return Ok(new ApiResponse<List<MediaCategoryDto>>
                 {
